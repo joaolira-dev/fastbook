@@ -21,6 +21,7 @@ interface Props {
   onGo: (location: string) => void;
   onDeleteBookmark: (id: string) => void;
   onEditHighlight: (h: Highlight) => void;
+  onDeleteHighlight: (h: Highlight) => void;
   onClose: () => void;
   search: SearchState;
   onSearch: (q: string) => void;
@@ -168,8 +169,11 @@ export function SidePanel(p: Props) {
                       {h.note && <span className="hl-note">{h.note}</span>}
                       {p.isPdf && <span className="muted small">Página {h.location}</span>}
                     </button>
-                    <button className="icon-btn small" aria-label="Editar destaque" onClick={() => p.onEditHighlight(h)}>
-                      ✎
+                    <button className="icon-btn small" aria-label="Editar destaque" title="Editar" onClick={() => p.onEditHighlight(h)}>
+                      <Icon name="edit" size={16} />
+                    </button>
+                    <button className="icon-btn small" aria-label="Apagar destaque" title="Apagar" onClick={() => p.onDeleteHighlight(h)}>
+                      <Icon name="trash" size={16} />
                     </button>
                   </li>
                 ))}

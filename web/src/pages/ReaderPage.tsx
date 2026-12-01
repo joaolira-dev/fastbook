@@ -86,6 +86,29 @@ export function ReaderPage() {
       api<Highlight>(`/books/${id}/highlights/${h.id}`, { method: 'PATCH', json: { color: h.color, note: h.note } }),
     onSuccess: (h) => qc.setQueryData<Highlight[]>(['highlights', id], (old) => old?.map((x) => (x.id === h.id ? h : x))),
   });
+  // Último destaque criado ou apagado, para desfazer
+  const [undo, setUndo] = useState<{ kind: 'created' | 'deleted'; h: Highlight } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
+  const restoreHighlight = useMutation({
+    mutationFn: (h: Highlight) =>
+      api<Highlight>(`/books/${id}/highlights`, { method: 'POST', json: { location: h.location, text: h.text, color: h.color, note: h.note } }),
+    onSuccess: (h) => qc.setQueryData<Highlight[]>(['highlights', id], (old) => [...(old ?? []), h]),
+  });
+  function removeHighlight(h: Highlight) {
+    delHighlight.mutate(h.id);
+    setUndo({ kind: 'deleted', h });
+  }
+  function undoLast() {
+    if (!undo) return;
+    if (undo.kind === 'created') delHighlight.mutate(undo.h.id);
+    else restoreHighlight.mutate(undo.h);
+    setUndo(null);
+  }
+
   const delHighlight = useMutation({
     mutationFn: (hlId: string) => api(`/books/${id}/highlights/${hlId}`, { method: 'DELETE' }),
     onSuccess: (_r, hlId) => qc.setQueryData<Highlight[]>(['highlights', id], (old) => old?.filter((x) => x.id !== hlId)),
@@ -233,7 +256,12 @@ export function ReaderPage() {
     const s = selection;
     addHighlight.mutate(
       { location: s.location, text: s.text.slice(0, 5000), color },
-      { onSuccess: (h) => thenEdit && setEditing(h) },
+      {
+        onSuccess: (h) => {
+          if (thenEdit) setEditing(h);
+          else setUndo({ kind: 'created', h });
+        },
+      },
     );
     s.clear();
     setSelection(null);
@@ -427,7 +455,7 @@ export function ReaderPage() {
             setEditing(null);
           }}
           onDelete={() => {
-            delHighlight.mutate(editing.id);
+            removeHighlight(editing);
             setEditing(null);
           }}
         />
@@ -494,8 +522,18 @@ export function ReaderPage() {
             setPanel(null);
             setEditing(h);
           }}
+          onDeleteHighlight={removeHighlight}
           onClose={() => setPanel(null)}
         />
+      )}
+
+      {undo && !sync.remote && (
+        <div className="toast toast-undo" role="status">
+          <span>{undo.kind === 'created' ? 'Trecho destacado.' : 'Destaque apagado.'}</span>
+          <button className="btn btn-ghost small" onClick={undoLast}>
+            Desfazer
+          </button>
+        </div>
       )}
     </div>
   );

@@ -2066,3 +2066,12 @@ kbd {
 .pdf-page {
   will-change: transform;
 }
+
+.toast-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  z-index: 35;
+}
