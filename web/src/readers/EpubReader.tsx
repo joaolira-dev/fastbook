@@ -432,20 +432,60 @@ export const EpubReader = forwardRef<ReaderHandle, ReaderProps>(function EpubRea
           if (pos.current.anchor) void restoreRef.current(pos.current.anchor);
         });
 
-        rendition.on('selected', (cfiRange: string, contents: Contents) => {
+        rendition.on('selected', (_cfiRange: string, contents: Contents) => {
           const sel = contents.window.getSelection();
           if (!sel || sel.isCollapsed || !sel.rangeCount) return;
-          const range = sel.getRangeAt(0);
+          let range = sel.getRangeAt(0);
+          // Só vale o que está na tela: Ctrl+A ou arrastar até a borda selecionariam o livro inteiro
+          const visible = visibleRange(contents);
+          if (!visible) return;
+          const clamped = range.cloneRange();
+          if (clamped.compareBoundaryPoints(Range.START_TO_START, visible) < 0) clamped.setStart(visible.startContainer, visible.startOffset);
+          if (clamped.compareBoundaryPoints(Range.END_TO_END, visible) > 0) clamped.setEnd(visible.endContainer, visible.endOffset);
+          if (clamped.collapsed || !clamped.toString().trim()) {
+            sel.removeAllRanges();
+            return;
+          }
+          if (clamped.compareBoundaryPoints(Range.START_TO_START, range) !== 0 || clamped.compareBoundaryPoints(Range.END_TO_END, range) !== 0) {
+            // Mostra ao leitor o trecho que de fato será marcado (gera um novo "selected")
+            sel.removeAllRanges();
+            sel.addRange(clamped);
+            return;
+          }
+          range = clamped;
+          const cfiRange = contents.cfiFromRange(range);
           // Seleção que cruza colunas: usa a linha inicial
           const r = range.getClientRects()[0] ?? range.getBoundingClientRect();
           const frame = (contents.window.frameElement as HTMLElement).getBoundingClientRect();
           propsRef.current.onSelection({
             location: cfiRange,
-            text: sel.toString().trim(),
+            text: range.toString().trim(),
             rect: new DOMRect(r.left + frame.left, r.top + frame.top, r.width, r.height),
             clear: () => contents.window.getSelection()?.removeAllRanges(),
           });
         });
+
+        /** Do início da primeira página visível ao fim da última */
+        const visibleRange = (contents: Contents): Range | null => {
+          const loc = rendition.currentLocation() as unknown as Location | undefined;
+          if (!loc?.start || !loc.end) return null;
+          try {
+            const section = (contents as unknown as { sectionIndex: number }).sectionIndex;
+            const doc = contents.document;
+            const r = doc.createRange();
+            if (loc.start.index === section) {
+              const a = contents.range(loc.start.cfi);
+              r.setStart(a.startContainer, a.startOffset);
+            } else r.setStart(doc.body, 0);
+            if (loc.end.index === section) {
+              const b = contents.range(loc.end.cfi);
+              r.setEnd(b.endContainer, b.endOffset);
+            } else r.setEnd(doc.body, doc.body.childNodes.length);
+            return r;
+          } catch {
+            return null;
+          }
+        };
 
         // Destaque sob o ponto (coordenadas do iframe)
         const highlightAt = (contents: Contents, x: number, y: number): Highlight | null => {

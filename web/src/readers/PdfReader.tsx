@@ -178,16 +178,21 @@ export const PdfReader = forwardRef<ReaderHandle, ReaderProps>(function PdfReade
       window.clearTimeout(t);
       t = window.setTimeout(() => {
         const sel = document.getSelection();
-        if (!sel || sel.isCollapsed || !sel.rangeCount || !pageRef.current?.contains(sel.anchorNode)) {
+        const pageEl = pageRef.current;
+        if (!sel || sel.isCollapsed || !sel.rangeCount || !pageEl?.contains(sel.anchorNode)) {
           propsRef.current.onSelection(null);
           return;
         }
-        const text = norm(sel.toString());
+        // Só o texto desta página (Ctrl+A selecionaria a tela inteira)
+        const range = sel.getRangeAt(0).cloneRange();
+        if (!pageEl.contains(range.startContainer)) range.setStart(pageEl, 0);
+        if (!pageEl.contains(range.endContainer)) range.setEnd(pageEl, pageEl.childNodes.length);
+        const text = norm(range.toString());
         if (!text) return;
         propsRef.current.onSelection({
           location: String(page),
           text,
-          rect: sel.getRangeAt(0).getBoundingClientRect(),
+          rect: range.getClientRects()[0] ?? range.getBoundingClientRect(),
           clear: () => document.getSelection()?.removeAllRanges(),
         });
       }, 250);
